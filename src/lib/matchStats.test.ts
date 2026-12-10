@@ -200,13 +200,13 @@ describe("相手OGの集計", () => {
 
   it("counts toward the team's goals in the consistency check", () => {
     const result = checkSessionSheet(sheetCheckInputFromRows(s, players, games));
-    expect(result.teamTotals.rev1).toEqual({ scoreTotal: 3, goalTotal: 3 });
+    expect(result.teamTotals.rev1).toMatchObject({ scoreTotal: 3, goalTotal: 3, ownGoals: 1 });
     expect(result.goalMismatches).toEqual([]);
   });
 
   it("is not counted without the OG row", () => {
     const result = checkSessionSheet(sheetCheckInputFromRows(session(2), players, games));
-    expect(result.goalMismatches).toEqual([{ team: "rev1", scoreTotal: 3, goalTotal: 2 }]);
+    expect(result.goalMismatches).toMatchObject([{ team: "rev1", scoreTotal: 3, goalTotal: 2 }]);
   });
 
   it("counts in the team score but never appears as a player", () => {
@@ -222,9 +222,9 @@ describe("checkSessionSheet（確定できる条件）", () => {
     return {
       teams: ["rev1", "rev2"],
       players: [
-        { key: "member:a", team: "rev1", goals: 2 },
-        { key: "member:b", team: "rev1", goals: 0 },
-        { key: "member:c", team: "rev2", goals: 1 },
+        { key: "member:a", team: "rev1", goals: 2, assists: 0 },
+        { key: "member:b", team: "rev1", goals: 0, assists: 2 },
+        { key: "member:c", team: "rev2", goals: 1, assists: 0 },
       ],
       ownGoals: { rev1: 1, rev2: 0 },
       games: [
@@ -241,10 +241,31 @@ describe("checkSessionSheet（確定できる条件）", () => {
     expect(describeSheetProblems(result)).toEqual([]);
   });
 
+  it("says when there are too many goals", () => {
+    const result = checkSessionSheet(input({ ownGoals: { rev1: 2, rev2: 0 } }));
+    expect(describeSheetProblems(result)).toEqual(["REV1: スコア合計 3 / ゴール合計 4（ゴールが1点多すぎます）"]);
+  });
+
+  it("cannot be confirmed when assists exceed player goals (OG has no assist)", () => {
+    // REV1: 選手ゴール2＋OG1。アシスト3は、OGを除いたゴール2より多い
+    const players: SheetCheckInput["players"] = [
+      { key: "member:a", team: "rev1", goals: 2, assists: 1 },
+      { key: "member:b", team: "rev1", goals: 0, assists: 2 },
+      { key: "member:c", team: "rev2", goals: 1, assists: 0 },
+    ];
+    const result = checkSessionSheet(input({ players }));
+    expect(result.goalMismatches).toEqual([]);
+    expect(result.teamTotals.rev1).toEqual({ scoreTotal: 3, goalTotal: 3, ownGoals: 1, assistTotal: 3 });
+    expect(result.canConfirm).toBe(false);
+    expect(describeSheetProblems(result)).toEqual([
+      "REV1: アシスト合計 3 が、選手のゴール合計 2（相手OGを除く）より多くなっています",
+    ]);
+  });
+
   it("cannot be confirmed when score totals and goal totals differ, and says by how much", () => {
     const result = checkSessionSheet(input({ ownGoals: { rev1: 0, rev2: 0 } }));
     expect(result.canConfirm).toBe(false);
-    expect(describeSheetProblems(result)).toEqual(["REV1: スコア合計 3 / ゴール合計 2"]);
+    expect(describeSheetProblems(result)).toEqual(["REV1: スコア合計 3 / ゴール合計 2（ゴールが1点足りません）"]);
   });
 
   it("cannot be confirmed while a GK is missing", () => {
@@ -293,16 +314,16 @@ describe("3チーム戦", () => {
 
   it("checks goals per team against the games that team played", () => {
     const result = checkSessionSheet(sheetCheckInputFromRows(session(3), players, games));
-    expect(result.teamTotals.rev1).toEqual({ scoreTotal: 1, goalTotal: 1 });
-    expect(result.teamTotals.rev2).toEqual({ scoreTotal: 1, goalTotal: 1 });
-    expect(result.teamTotals.rev3).toEqual({ scoreTotal: 2, goalTotal: 2 });
+    expect(result.teamTotals.rev1).toMatchObject({ scoreTotal: 1, goalTotal: 1 });
+    expect(result.teamTotals.rev2).toMatchObject({ scoreTotal: 1, goalTotal: 1 });
+    expect(result.teamTotals.rev3).toMatchObject({ scoreTotal: 2, goalTotal: 2 });
     expect(result.canConfirm).toBe(true);
   });
 
   it("reports only the team whose totals differ", () => {
     const fewer = [players[0], players[1], member("c", "rev3", 3, 1)];
     const result = checkSessionSheet(sheetCheckInputFromRows(session(3), fewer, games));
-    expect(describeSheetProblems(result)).toEqual(["REV3: スコア合計 2 / ゴール合計 1"]);
+    expect(describeSheetProblems(result)).toEqual(["REV3: スコア合計 2 / ゴール合計 1（ゴールが1点足りません）"]);
   });
 });
 

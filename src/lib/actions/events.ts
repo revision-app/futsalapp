@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { dateTimeLocalToUtcIso } from "@/lib/dates";
+import { normalizeGuestName } from "@/lib/guests";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { EventType } from "@/lib/types";
 
@@ -99,7 +100,8 @@ export async function updateEventAction(formData: FormData) {
 export async function createEventGuestAction(formData: FormData) {
   const currentUser = await requireAdmin();
   const eventId = getString(formData, "event_id");
-  const displayName = getString(formData, "display_name");
+  // 過去のゲストから選んだときも、新しく入力したときも同じ書き方にそろえる
+  const displayName = normalizeGuestName(getString(formData, "display_name"));
 
   if (!displayName) {
     redirect(`/events/${eventId}?error=${encodeURIComponent("ゲスト名を入力してください。")}`);

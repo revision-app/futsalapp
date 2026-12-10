@@ -8,6 +8,7 @@ import { createEventGuestAction, deleteEventAction } from "@/lib/actions/events"
 import { ATTENDANCE_LABELS, ATTENDANCE_STATUS_OPTIONS, MVP_EVENT_TYPES } from "@/lib/constants";
 import { formatEventDateTimeRangeJst } from "@/lib/dates";
 import { requireUser } from "@/lib/auth";
+import { pastGuestNames } from "@/lib/guests";
 import { getProfileDisplayName } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/server";
 import type { Attendance, AttendanceStatus, Event, EventGuest, Profile, Season } from "@/lib/types";
@@ -55,6 +56,15 @@ export default async function EventDetailPage({ params, searchParams }: EventDet
   const eventRow = event as EventDetail;
   const attendanceRows = (attendances ?? []) as AttendanceWithProfile[];
   const guestRows = (guests ?? []) as EventGuest[];
+  // 過去に来たゲスト（この活動に登録済みの人は除く）。管理者だけが追加できるので、管理者のときだけ読む
+  let pastGuests: string[] = [];
+  if (profile.role === "admin") {
+    const { data: allGuests } = await supabase.from("event_guests").select("display_name, created_at");
+    pastGuests = pastGuestNames(
+      (allGuests ?? []) as Pick<EventGuest, "display_name" | "created_at">[],
+      guestRows.map((guest) => guest.display_name)
+    );
+  }
   const myAttendance = attendanceRows.find((row) => row.user_id === profile.id);
   const isMvpEvent = MVP_EVENT_TYPES.includes(eventRow.event_type);
   const canVoteMvp = myAttendance?.status === "attending";
@@ -107,17 +117,44 @@ export default async function EventDetailPage({ params, searchParams }: EventDet
             <div className="mb-2 flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-ink">ゲスト参加者</h3>
-                <p className="text-xs text-slate-500">試合結果入力には使えます。MVP投票と年間集計には含めません。</p>
+                <p className="text-xs text-slate-500">試合結果入力に使えます。MVP投票と個人成績には含めず、出席回数だけ「各賞」のゲスト出席ランキングに数えます。</p>
               </div>
             </div>
             {profile.role === "admin" ? (
-              <form action={createEventGuestAction} className="mb-3 grid grid-cols-[1fr_auto] gap-2">
-                <input type="hidden" name="event_id" value={eventId} />
-                <input className="form-input" name="display_name" placeholder="ゲスト名" maxLength={80} required />
-                <button type="submit" className="btn-secondary whitespace-nowrap">
-                  追加
-                </button>
-              </form>
+              <div className="mb-3 space-y-2">
+                {pastGuests.length > 0 ? (
+                  <form action={createEventGuestAction} className="grid grid-cols-[1fr_auto] gap-2">
+                    <input type="hidden" name="event_id" value={eventId} />
+                    <select className="form-input" name="display_name" defaultValue="" required aria-label="過去のゲストから選ぶ">
+                      <option value="" disabled>
+                        過去のゲストから選ぶ（{pastGuests.length}人）
+                      </option>
+                      {pastGuests.map((name) => (
+                        <option value={name} key={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="submit" className="btn-secondary whitespace-nowrap">
+                      追加
+                    </button>
+                  </form>
+                ) : null}
+                <form action={createEventGuestAction} className="grid grid-cols-[1fr_auto] gap-2">
+                  <input type="hidden" name="event_id" value={eventId} />
+                  <input
+                    className="form-input"
+                    name="display_name"
+                    placeholder={pastGuests.length > 0 ? "初めてのゲストは名前を入力" : "ゲスト名"}
+                    maxLength={80}
+                    required
+                  />
+                  <button type="submit" className="btn-secondary whitespace-nowrap">
+                    追加
+                  </button>
+                </form>
+                <p className="text-xs text-slate-400">一度追加した名前は、次の活動から「過去のゲストから選ぶ」で選べます。</p>
+              </div>
             ) : null}
             <div className="flex flex-wrap gap-2">
               {guestRows.length === 0 ? (

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { csvEscape } from "@/lib/dates";
 import { getCurrentProfile } from "@/lib/auth";
+import { withRanks } from "@/lib/guests";
 import { getProfileDisplayName } from "@/lib/profile";
 import {
   getSeasonMatchStats,
@@ -80,7 +81,7 @@ export async function GET(_request: Request, context: RouteContext) {
   }
 
   const { seasonId } = await context.params;
-  const { stats, mvpTotals } = await getSeasonMatchStats(seasonId);
+  const { stats, mvpTotals, guestAttendance } = await getSeasonMatchStats(seasonId);
 
   const mvpRanking = rankMvp(mvpTotals);
   const goalRanking = rankBy(stats, (row) => row.goals);
@@ -96,6 +97,7 @@ export async function GET(_request: Request, context: RouteContext) {
   const goalPointRanking = rankBy(stats, (row) => row.goalDays.size);
   const assistPointRanking = rankBy(stats, (row) => row.assistDays.size);
   const attendanceRanking = rankBy(stats, (row) => row.attendanceDays);
+  const guestAttendanceRanking = withRanks(guestAttendance, (row) => row.days);
 
   const rows: string[][] = [
     ...sectionRows(
@@ -152,6 +154,11 @@ export async function GET(_request: Request, context: RouteContext) {
       attendanceRanking.map((row) => [String(row.rank), row.name, row.value])
     ),
     ...sectionRows(
+      "ゲスト出席ランキング",
+      ["順位", "名前", "出席日数"],
+      guestAttendanceRanking.map((row) => [String(row.rank), row.name, String(row.days)])
+    ),
+    ...sectionRows(
       "受賞候補",
       ["賞", "対象者"],
       [
@@ -167,6 +174,7 @@ export async function GET(_request: Request, context: RouteContext) {
         ["Gぽいん", allTopNames(goalPointRanking, 1)],
         ["Aぽいん", allTopNames(assistPointRanking, 1)],
         ["一番参加したで賞", allTopNames(attendanceRanking, 1)],
+        ["ゲスト出席", guestAttendanceRanking.filter((row) => row.rank === 1).map((row) => row.name).join(" / ")],
         ["50代でよく頑張ってるで賞", ""],
       ]
     ),

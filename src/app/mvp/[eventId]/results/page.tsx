@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Trophy } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { EventTypeBadge } from "@/components/EventTypeBadge";
 import { Notice } from "@/components/Notice";
+import { RankBadge, rankRowClass } from "@/components/RankBadge";
 import { formatEventDateTimeRangeJst } from "@/lib/dates";
+import { withRanks } from "@/lib/guests";
 import { requireAdmin } from "@/lib/auth";
 import { getProfileDisplayName } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/server";
@@ -89,10 +90,10 @@ export default async function MvpResultsPage({ params, searchParams }: MvpResult
         {ranked.length === 0 ? (
           <div className="card p-6 text-center text-sm text-slate-500">まだ投票がありません。</div>
         ) : (
-          ranked.map((row, index) => (
-            <article className="card flex items-center gap-3 p-4" key={row.user.id}>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-light font-bold text-primary">
-                {index === 0 ? <Trophy className="h-5 w-5" /> : index + 1}
+          withRanks(ranked, (row) => row.total * 10000 + row.pt3 * 100 + row.pt2).map((row) => (
+            <article className={`card flex items-center gap-3 p-4 ${rankRowClass(row.rank)}`} key={row.user.id}>
+              <div className="flex shrink-0 items-center justify-center">
+                <RankBadge rank={row.rank} size="md" />
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="truncate font-bold text-ink">{getProfileDisplayName(row.user)}</h2>

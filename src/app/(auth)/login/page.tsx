@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { APP_NAME, APP_VERSION } from "@/lib/appInfo";
 import { loginAction } from "@/lib/actions/auth";
 import { Notice } from "@/components/Notice";
 
@@ -10,7 +11,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
 
   return (
-    <AuthFrame title="REVISION" subtitle="チームの活動管理">
+    <AuthFrame title={APP_NAME} subtitle="チームの活動管理">
       <Notice error={params?.error} message={params?.message} />
       <form action={loginAction} className="space-y-4">
         <div>
@@ -52,6 +53,7 @@ function AuthFrame({
           <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
         </div>
         <div className="card space-y-4 p-6">{children}</div>
+        <p className="mt-4 text-center text-xs text-slate-400">ver {APP_VERSION}</p>
       </div>
     </main>
   );
