@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { APP_NAME, APP_VERSION } from "@/lib/appInfo";
 import { CalendarDays, Layers3, LogOut, MessageSquareText, Settings, Trophy } from "lucide-react";
 import { signOutAction } from "@/lib/actions/auth";
 import { canViewPersonalStats } from "@/lib/appSettings";
@@ -25,8 +26,9 @@ export async function AppShell({ profile, active, width = "default", children }:
     <div className="min-h-screen pb-20">
       <header className="sticky top-0 z-20 border-b border-emerald-900/20 bg-primary text-white shadow-sm shadow-emerald-950/10">
         <div className={`mx-auto flex h-14 ${shellWidth} items-center justify-between px-4`}>
-          <Link href="/events" className="text-lg font-bold tracking-wide">
-            REVISION
+          <Link href="/events" className="flex items-baseline gap-1.5">
+            <span className="text-lg font-bold tracking-wide">{APP_NAME}</span>
+            <span className="text-[10px] font-semibold text-white/70">ver {APP_VERSION}</span>
           </Link>
           <div className="flex items-center gap-3 text-sm">
             <span className="hidden max-w-32 truncate font-medium sm:inline">

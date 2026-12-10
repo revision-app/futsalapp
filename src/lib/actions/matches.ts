@@ -419,7 +419,7 @@ function validateSheet(session: MatchSession, input: MatchSheetInput): string | 
 function toCheckInput(session: MatchSession, input: MatchSheetInput): SheetCheckInput {
   return {
     teams: sessionTeams(session),
-    players: input.players.map((player) => ({ key: player.key, team: player.team, goals: player.goals })),
+    players: input.players.map((player) => ({ key: player.key, team: player.team, goals: player.goals, assists: player.assists })),
     ownGoals: input.ownGoals,
     games: input.games.map((game, index) => ({ ...game, gameNo: index + 1 })),
   };

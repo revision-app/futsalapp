@@ -13,6 +13,7 @@ import {
 } from "@/lib/actions/matches";
 import { MatchSheetEditor } from "@/components/matches/MatchSheetEditor";
 import { TEAM_STYLES } from "@/components/matches/teamStyles";
+import { TeamTotalsSummary } from "@/components/matches/TeamTotalsSummary";
 import {
   checkSessionSheet,
   computeSessionStats,
@@ -20,9 +21,7 @@ import {
   describeSheetProblems,
   formatRatio,
   gameGkKey,
-  getGameScore,
   getGameTeams,
-  getOpponentOwnGoals,
   getParticipantDisplayName,
   getParticipantUniformNo,
   getSessionTeams,
@@ -660,9 +659,6 @@ function StatsTab({
   activeTeams: MatchTeam[];
   compactMode: boolean;
 }) {
-  const totals = Object.fromEntries(
-    activeTeams.map((team) => [team, games.reduce((sum, game) => sum + getGameScore(game)[team], 0)])
-  ) as Record<MatchTeam, number>;
   const check = checkSessionSheet(sheetCheckInputFromRows(session, players, games));
   const problems = describeSheetProblems(check);
   const scoredGames = games.filter(hasGameScore).length;
@@ -676,17 +672,9 @@ function StatsTab({
             {games.length}試合{scoredGames < games.length ? `（スコア入力済み ${scoredGames}）` : ""}
           </span>
         </div>
-        {activeTeams.map((team) => (
-          <div className="flex justify-between py-1 text-sm" key={team}>
-            <span className="text-slate-500">
-              {TEAM_LABELS[team]} 合計
-              {getOpponentOwnGoals(session, team) > 0 ? (
-                <span className="ml-1 text-xs text-slate-400">（うち相手OG {getOpponentOwnGoals(session, team)}）</span>
-              ) : null}
-            </span>
-            <span className={`font-bold ${TEAM_STYLES[team].text}`}>{totals[team]}点</span>
-          </div>
-        ))}
+      </div>
+      <div className="card overflow-hidden">
+        <TeamTotalsSummary teams={activeTeams} totals={check.teamTotals} />
       </div>
 
       {session.status !== "confirmed" ? (

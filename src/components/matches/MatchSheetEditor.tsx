@@ -21,6 +21,7 @@ import {
 } from "@/lib/matchStats";
 import type { MatchGame, MatchSession, MatchTeam } from "@/lib/types";
 import { TEAM_STYLES } from "@/components/matches/teamStyles";
+import { TeamTotalsSummary, teamTotalsProblems } from "@/components/matches/TeamTotalsSummary";
 
 type SheetPlayer = {
   key: string;
@@ -105,7 +106,12 @@ function initialState(session: MatchSession, players: MatchPlayer[], games: Matc
 function toCheckInput(teams: MatchTeam[], state: SheetState): SheetCheckInput {
   return {
     teams,
-    players: state.players.map((player) => ({ key: player.key, team: player.team, goals: parseCount(player.goals) ?? 0 })),
+    players: state.players.map((player) => ({
+      key: player.key,
+      team: player.team,
+      goals: parseCount(player.goals) ?? 0,
+      assists: parseCount(player.assists) ?? 0,
+    })),
     ownGoals: Object.fromEntries(teams.map((team) => [team, parseCount(state.ownGoals[team]) ?? 0])),
     games: state.games.map((game, index) => ({
       gameNo: index + 1,
@@ -432,19 +438,15 @@ export function MatchSheetEditor({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2">
+        <div className="border-t border-slate-200 bg-slate-50 px-3 py-2">
           <button type="button" className="btn-secondary bg-white px-3 py-1.5 text-xs" onClick={addGame} disabled={locked}>
             <Plus className="h-3.5 w-3.5" />
             行を追加
           </button>
-          <div className="flex gap-3 text-xs font-bold">
-            <span className="text-slate-400">TOTAL</span>
-            {teams.map((team) => (
-              <span className={TEAM_STYLES[team].text} key={team}>
-                {TEAM_LABELS[team]} {check.teamTotals[team].scoreTotal}
-              </span>
-            ))}
-          </div>
+        </div>
+
+        <div className="border-t border-slate-200">
+          <TeamTotalsSummary teams={teams} totals={check.teamTotals} />
         </div>
       </div>
 
@@ -453,7 +455,8 @@ export function MatchSheetEditor({
         const rows = teamPlayers(team);
         const totals = check.teamTotals[team];
         const mismatch = totals.scoreTotal !== totals.goalTotal;
-        const assistTotal = rows.reduce((sum, row) => sum + (parseCount(row.assists) ?? 0), 0);
+        const assistExcess = totals.assistTotal > totals.goalTotal - totals.ownGoals;
+        const teamProblems = teamTotalsProblems(totals);
 
         return (
           <div className="card overflow-hidden" key={team}>
@@ -527,15 +530,16 @@ export function MatchSheetEditor({
                 <span />
                 <span className="text-xs text-slate-400">TOTAL</span>
                 <span className={`text-center ${mismatch ? "text-rose-600" : "text-ink"}`}>{totals.goalTotal}</span>
-                <span className="text-center text-ink">{assistTotal}</span>
+                <span className={`text-center ${assistExcess ? "text-rose-600" : "text-ink"}`}>{totals.assistTotal}</span>
                 <span />
               </div>
             </div>
 
             <div className="space-y-2 border-t border-slate-200 bg-slate-50 px-3 py-2">
-              <div className={`flex items-center gap-1.5 text-xs font-semibold ${mismatch ? "text-rose-700" : "text-emerald-700"}`}>
-                {mismatch ? <AlertTriangle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                スコア合計 {totals.scoreTotal} / ゴール合計 {totals.goalTotal}
+              <div className={`flex items-center gap-1.5 text-xs font-semibold ${teamProblems.length > 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                {teamProblems.length > 0 ? <AlertTriangle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                スコア合計 {totals.scoreTotal} / ゴール合計 {totals.goalTotal} / アシスト合計 {totals.assistTotal}
+                {teamProblems.length > 0 ? `（${teamProblems.join("・")}）` : ""}
               </div>
               {!locked ? (
                 <select

@@ -1,8 +1,10 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { countGuestAttendance, type GuestAttendance } from "@/lib/guests";
 import { getProfileDisplayName } from "@/lib/profile";
 import type {
   Attendance,
   Event,
+  EventGuest,
   MatchGame,
   MatchSession,
   MatchSessionPlayer,
@@ -36,6 +38,8 @@ export type SeasonMatchStats = {
   users: Profile[];
   stats: SeasonUserStats[];
   mvpTotals: Array<{ user: Profile; total: number; votes: number }>;
+  /** ゲストの出席日数（シーズン内でゲストとして登録された活動の数） */
+  guestAttendance: GuestAttendance[];
 };
 
 export function statRatio(numerator: number, denominator: number, digits = 3): string {
@@ -100,9 +104,10 @@ export async function getSeasonMatchStats(seasonId: string): Promise<SeasonMatch
   let attendanceRows: Attendance[] = [];
   let sessionRows: MatchSession[] = [];
   let voteRows: (MvpVote & { votee: Profile | null })[] = [];
+  let guestRows: Pick<EventGuest, "display_name" | "event_id">[] = [];
 
   if (eventIds.length > 0) {
-    const [{ data: attendances }, { data: sessions }, { data: votes }] = await Promise.all([
+    const [{ data: attendances }, { data: sessions }, { data: votes }, { data: guests }] = await Promise.all([
       admin.from("attendances").select("*").in("event_id", eventIds),
       admin
         .from("match_sessions")
@@ -113,10 +118,12 @@ export async function getSeasonMatchStats(seasonId: string): Promise<SeasonMatch
         .from("mvp_votes")
         .select("*, votee:profiles!mvp_votes_votee_id_fkey(*)")
         .in("event_id", eventIds),
+      admin.from("event_guests").select("display_name, event_id").in("event_id", eventIds),
     ]);
     attendanceRows = (attendances ?? []) as Attendance[];
     sessionRows = (sessions ?? []) as MatchSession[];
     voteRows = (votes ?? []) as (MvpVote & { votee: Profile | null })[];
+    guestRows = (guests ?? []) as Pick<EventGuest, "display_name" | "event_id">[];
   }
 
   const sessionIds = sessionRows.map((session) => session.id);
@@ -253,5 +260,6 @@ export async function getSeasonMatchStats(seasonId: string): Promise<SeasonMatch
     mvpTotals: [...mvpMap.values()].sort(
       (a, b) => b.total - a.total || b.votes - a.votes || sortUsers(a.user, b.user)
     ),
+    guestAttendance: countGuestAttendance(guestRows),
   };
 }

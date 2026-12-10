@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { APP_NAME } from "@/lib/appInfo";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "REVISION",
+  title: APP_NAME,
   description: "フットサルチームの出欠・MVP管理アプリ",
 };
 

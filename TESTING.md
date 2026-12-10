@@ -16,6 +16,7 @@
 | `npm run db:reset` | ローカルDBを空にして、マイグレーションを最初から適用し直す | `db:start` 済み |
 | `npm run db:stop` | ローカルの Supabase を止める | |
 | `npm run db:status` | ローカルの Supabase のURLやキーを表示する | |
+| `node scripts/seed-preview.mjs` | 画面確認用のデータ（シーズン・活動3日分・ゲスト・試合・MVP投票）を入れる。ログイン用の確認アカウントはスクリプトの先頭に書いてある | `db:start` 済み |
 
 ローカルの管理画面（Supabase Studio）は http://127.0.0.1:54323 で開ける。
 

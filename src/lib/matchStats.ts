@@ -204,7 +204,7 @@ export function computeSessionStats(players: MatchPlayer[], games: MatchGame[]):
 /** 確定前チェックの入力。転記画面で入力中の値と、DBに保存済みの値のどちらからでも作る */
 export type SheetCheckInput = {
   teams: MatchTeam[];
-  players: Array<{ key: string; team: MatchTeam; goals: number }>;
+  players: Array<{ key: string; team: MatchTeam; goals: number; assists: number }>;
   ownGoals: Partial<Record<MatchTeam, number>>;
   games: Array<{
     gameNo: number;
@@ -217,12 +217,18 @@ export type SheetCheckInput = {
   }>;
 };
 
-export type TeamTotals = { scoreTotal: number; goalTotal: number };
+/**
+ * チームごとの合計。
+ * scoreTotal: 全試合のスコアの合計 / goalTotal: 選手のゴール合計＋相手OG / ownGoals: 相手OG / assistTotal: 選手のアシスト合計
+ */
+export type TeamTotals = { scoreTotal: number; goalTotal: number; ownGoals: number; assistTotal: number };
 export type SheetGameProblem = { gameNo: number; team: MatchTeam };
 
 export type SheetCheckResult = {
   teamTotals: Record<MatchTeam, TeamTotals>;
   goalMismatches: Array<TeamTotals & { team: MatchTeam }>;
+  /** アシスト合計が、選手のゴール合計（相手OGを除く）より多い。1つのゴールにアシストは最大1つなのでありえない */
+  assistExcesses: Array<TeamTotals & { team: MatchTeam }>;
   missingScores: SheetGameProblem[];
   missingGks: SheetGameProblem[];
   /** GKに、そのチームに編成されていない選手が設定されている */
@@ -234,12 +240,16 @@ export type SheetCheckResult = {
 
 export function checkSessionSheet(input: SheetCheckInput): SheetCheckResult {
   const teamTotals = Object.fromEntries(
-    MATCH_TEAMS.map((team) => [team, { scoreTotal: 0, goalTotal: input.ownGoals[team] ?? 0 }])
+    MATCH_TEAMS.map((team) => {
+      const ownGoals = input.ownGoals[team] ?? 0;
+      return [team, { scoreTotal: 0, goalTotal: ownGoals, ownGoals, assistTotal: 0 }];
+    })
   ) as Record<MatchTeam, TeamTotals>;
   const teamByPlayer = new Map(input.players.map((player) => [player.key, player.team]));
 
   for (const player of input.players) {
     teamTotals[player.team].goalTotal += player.goals;
+    teamTotals[player.team].assistTotal += player.assists;
   }
 
   const missingScores: SheetGameProblem[] = [];
@@ -262,12 +272,16 @@ export function checkSessionSheet(input: SheetCheckInput): SheetCheckResult {
   const goalMismatches = input.teams
     .filter((team) => teamTotals[team].scoreTotal !== teamTotals[team].goalTotal)
     .map((team) => ({ team, ...teamTotals[team] }));
+  const assistExcesses = input.teams
+    .filter((team) => teamTotals[team].assistTotal > teamTotals[team].goalTotal - teamTotals[team].ownGoals)
+    .map((team) => ({ team, ...teamTotals[team] }));
   const hasPlayers = input.players.length > 0;
   const hasGames = input.games.length > 0;
 
   return {
     teamTotals,
     goalMismatches,
+    assistExcesses,
     missingScores,
     missingGks,
     invalidGks,
@@ -277,6 +291,7 @@ export function checkSessionSheet(input: SheetCheckInput): SheetCheckResult {
       hasPlayers &&
       hasGames &&
       goalMismatches.length === 0 &&
+      assistExcesses.length === 0 &&
       missingScores.length === 0 &&
       missingGks.length === 0 &&
       invalidGks.length === 0,
@@ -286,7 +301,7 @@ export function checkSessionSheet(input: SheetCheckInput): SheetCheckResult {
 /** 保存済みのセッションから確定前チェックの入力を作る */
 export function sheetCheckInputFromRows(
   session: Pick<MatchSession, "team_count" | OwnGoalColumn>,
-  players: Array<Pick<MatchSessionPlayer, "user_id" | "guest_id" | "team" | "goals">>,
+  players: Array<Pick<MatchSessionPlayer, "user_id" | "guest_id" | "team" | "goals" | "assists">>,
   games: MatchGame[]
 ): SheetCheckInput {
   const teams = getSessionTeams(session);
@@ -296,6 +311,7 @@ export function sheetCheckInputFromRows(
       key: player.user_id ? memberKey(player.user_id) : guestKey(player.guest_id ?? ""),
       team: player.team,
       goals: player.goals ?? 0,
+      assists: player.assists ?? 0,
     })),
     ownGoals: Object.fromEntries(teams.map((team) => [team, getOpponentOwnGoals(session, team)])),
     games: [...games]
@@ -319,13 +335,26 @@ function gameProblemLabel(problems: SheetGameProblem[]): string {
   return problems.map((problem) => `第${problem.gameNo}試合 ${TEAM_LABELS[problem.team]}`).join("、");
 }
 
+/** スコア合計とゴール合計のずれを「ゴールが2点足りません」のような文にする */
+export function describeGoalGap(totals: Pick<TeamTotals, "scoreTotal" | "goalTotal">): string {
+  const gap = totals.scoreTotal - totals.goalTotal;
+  if (gap > 0) return `ゴールが${gap}点足りません`;
+  if (gap < 0) return `ゴールが${-gap}点多すぎます`;
+  return "一致";
+}
+
 /** チェックで引っかかった内容を、画面・エラーメッセージ用の文にする */
 export function describeSheetProblems(result: SheetCheckResult): string[] {
   const messages: string[] = [];
   if (!result.hasPlayers) messages.push("編成が登録されていません。");
   if (!result.hasGames) messages.push("試合が登録されていません。");
   for (const mismatch of result.goalMismatches) {
-    messages.push(`${TEAM_LABELS[mismatch.team]}: スコア合計 ${mismatch.scoreTotal} / ゴール合計 ${mismatch.goalTotal}`);
+    messages.push(`${TEAM_LABELS[mismatch.team]}: スコア合計 ${mismatch.scoreTotal} / ゴール合計 ${mismatch.goalTotal}（${describeGoalGap(mismatch)}）`);
+  }
+  for (const excess of result.assistExcesses) {
+    messages.push(
+      `${TEAM_LABELS[excess.team]}: アシスト合計 ${excess.assistTotal} が、選手のゴール合計 ${excess.goalTotal - excess.ownGoals}（相手OGを除く）より多くなっています`
+    );
   }
   if (result.missingScores.length > 0) messages.push(`スコア未入力: ${gameProblemLabel(result.missingScores)}`);
   if (result.missingGks.length > 0) messages.push(`GK未入力: ${gameProblemLabel(result.missingGks)}`);

@@ -2,10 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Eye, EyeOff, ListOrdered, Table2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { RankBadge, rankRowClass } from "@/components/RankBadge";
 import { setStatsVisibilityAction } from "@/lib/actions/settings";
 import { getStatsVisibleToMembers } from "@/lib/appSettings";
 import { requireUser } from "@/lib/auth";
 import { formatDateJst } from "@/lib/dates";
+import { withRanks, type GuestAttendance } from "@/lib/guests";
 import { formatAverage, formatPercent, hasSeasonRecord, rankStats, type RankedStat } from "@/lib/personalStats";
 import { getProfileDisplayName } from "@/lib/profile";
 import { getSeasonMatchStats, type SeasonUserStats } from "@/lib/seasonMatchStats";
@@ -91,7 +93,7 @@ export default async function StatsPage({ searchParams }: StatsPageProps) {
             <ViewTab href={statsHref(season?.id, "list")} active={view === "list"} icon={<Table2 className="h-4 w-4" />} label="個人成績一覧" />
           </div>
           {view === "ranking" ? (
-            <Rankings stats={result.stats} />
+            <Rankings stats={result.stats} guestAttendance={result.guestAttendance} />
           ) : (
             <PersonalStatsTable stats={result.stats} eventCount={result.events.length} />
           )}
@@ -213,41 +215,53 @@ function PersonalStatsTable({ stats, eventCount }: { stats: SeasonUserStats[]; e
   );
 }
 
-function Rankings({ stats }: { stats: SeasonUserStats[] }) {
+type RankingRow = { key: string; rank: number; uniformNo: string; name: string; value: string };
+
+function fromStats(rows: RankedStat[], renderValue: (row: RankedStat) => string): RankingRow[] {
+  return rows.map((row) => ({
+    key: row.stats.user.id,
+    rank: row.rank,
+    uniformNo: row.stats.user.uniform_no === null ? "-" : String(row.stats.user.uniform_no),
+    name: getProfileDisplayName(row.stats.user),
+    value: renderValue(row),
+  }));
+}
+
+function Rankings({ stats, guestAttendance }: { stats: SeasonUserStats[]; guestAttendance: GuestAttendance[] }) {
   const goals = rankStats(stats, (row) => row.goals);
   const assists = rankStats(stats, (row) => row.assists);
   const keepers = rankStats(stats, (row) => row.gkGoalsAgainst / row.gkGames, {
     ascending: true,
     include: (row) => row.gkGames > 0,
   });
+  const guests: RankingRow[] = withRanks(guestAttendance, (row) => row.days).map((row) => ({
+    key: row.name,
+    rank: row.rank,
+    uniformNo: "-",
+    name: row.name,
+    value: `${row.days}日`,
+  }));
 
   return (
     <section>
       <div className="grid gap-3 lg:grid-cols-3">
-        <RankingTable title="ゴールランキング" valueLabel="ゴール数" rows={goals} renderValue={(row) => `${row.stats.goals} G`} />
-        <RankingTable title="アシストランキング" valueLabel="アシスト数" rows={assists} renderValue={(row) => `${row.stats.assists} A`} />
+        <RankingTable title="ゴールランキング" valueLabel="ゴール数" rows={fromStats(goals, (row) => `${row.stats.goals} G`)} />
+        <RankingTable title="アシストランキング" valueLabel="アシスト数" rows={fromStats(assists, (row) => `${row.stats.assists} A`)} />
         <RankingTable
           title="キーパーランキング"
           valueLabel="失点数 / GK回数 / セーブ率"
-          rows={keepers}
-          renderValue={(row) => `${row.stats.gkGoalsAgainst}失点 / ${row.stats.gkGames}回 / ${formatAverage(row.stats.gkGoalsAgainst, row.stats.gkGames)}`}
+          rows={fromStats(
+            keepers,
+            (row) => `${row.stats.gkGoalsAgainst}失点 / ${row.stats.gkGames}回 / ${formatAverage(row.stats.gkGoalsAgainst, row.stats.gkGames)}`
+          )}
         />
+        <RankingTable title="ゲスト出席ランキング" valueLabel="出席日数" rows={guests} />
       </div>
     </section>
   );
 }
 
-function RankingTable({
-  title,
-  valueLabel,
-  rows,
-  renderValue,
-}: {
-  title: string;
-  valueLabel: string;
-  rows: RankedStat[];
-  renderValue: (row: RankedStat) => string;
-}) {
+function RankingTable({ title, valueLabel, rows }: { title: string; valueLabel: string; rows: RankingRow[] }) {
   return (
     <div className="card overflow-hidden">
       <h3 className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-center text-sm font-bold text-amber-950">{title}</h3>
@@ -265,11 +279,13 @@ function RankingTable({
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.map((row) => (
-              <tr key={row.stats.user.id}>
-                <td className="px-2 py-1.5 text-center font-bold text-ink">{row.rank}位</td>
-                <td className="px-2 py-1.5 text-center text-slate-500">{row.stats.user.uniform_no ?? "-"}</td>
-                <td className="px-2 py-1.5 font-semibold text-ink">{getProfileDisplayName(row.stats.user)}</td>
-                <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{renderValue(row)}</td>
+              <tr key={row.key} className={rankRowClass(row.rank)}>
+                <td className="px-2 py-1.5 text-center">
+                  <RankBadge rank={row.rank} />
+                </td>
+                <td className="px-2 py-1.5 text-center text-slate-500">{row.uniformNo}</td>
+                <td className={`px-2 py-1.5 text-ink ${row.rank <= 3 ? "font-bold" : "font-semibold"}`}>{row.name}</td>
+                <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{row.value}</td>
               </tr>
             ))}
           </tbody>
